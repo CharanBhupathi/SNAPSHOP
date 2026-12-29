@@ -1,5 +1,6 @@
 from flask import request, jsonify
 from ..models.user_models import User
+from werkzeug.security import generate_password_hash, check_password_hash
 from EAPP import db
 
 class UserController:
@@ -31,7 +32,10 @@ class UserController:
         user_type = data.get('User_Type')
         user_fullname = data.get('User_Fullname')
         user_email = data.get('User_Email')
-        user_password_hash = data.get('User_Password_Hash')
+        password = data.get('User_Password_Hash')
+        if not password:
+            return jsonify({'error': 'Password is required'}), 400
+        user_password_hash = generate_password_hash(password)
 
                 # Check if email already exists
         existing_user = User.query.filter_by(User_Email=user_email).first()
@@ -53,32 +57,25 @@ class UserController:
 
     @staticmethod
     def login_user():
-        data = request.get_json()
+        data = request.get_json() or {}
         user_email = data.get('User_Email')
-        user_password_hash = data.get('User_Password_Hash')  # This should typically be a hashed password
+        password = data.get('User_Password_Hash')
 
-        # Check if the user exists
+        if not user_email or not password:
+            return jsonify({'error': 'Email and password are required'}), 400
+
         user = User.query.filter_by(User_Email=user_email).first()
 
-        if user:
-            # Log the stored password and the provided password
-            print(f"Stored password: {user.User_Password_Hash}")
-            print(f"Provided password: {user_password_hash}")
+        if user and check_password_hash(user.User_Password_Hash, password):
+            return jsonify({
+                'message': 'Login successful',
+                'User_Id': user.User_Id,
+                'User_Fullname': user.User_Fullname,
+                'User_Email': user.User_Email,
+                'User_Type': user.User_Type
+            }), 200
 
-            # Validate password
-            if user.User_Password_Hash == user_password_hash:
-                return jsonify({
-                    'message': 'Login successful',
-                    'User_Id': user.User_Id,
-                    'User_Fullname': user.User_Fullname,
-                    'User_Email': user.User_Email,
-                    'User_Type': user.User_Type
-                }), 200
-            else:
-                return jsonify({'error': 'Invalid password'}), 401
-        else:
-            # If email doesn't exist, inform user to register
-            return jsonify({'error': 'Email not registered. Please register first.'}), 404
+        return jsonify({'error': 'Invalid email or password'}), 401
 
     @staticmethod
     def get_current_user():
